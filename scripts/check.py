@@ -361,8 +361,9 @@ def merge_rule() -> None:
 # A negation counts only when it directly precedes the defer word: "never deferred", "not be deferred",
 # "never merged or deferred", "never merged, or deferred", "never really deferred", "never goes to a follow-up
 # task". Up to two adverbs, an optional comma before `or|nor|and`, and one verb with `to|into|as` may sit in
-# between. Any other word breaks it.
-ADVERBS = r"(?:\w+ly\s+){0,2}"
+# between. Any other word breaks it. "not only deferred" is no negation: `only` is no adverb here. A second defer
+# word right after a negated one ("never deferred to a later follow-up task") is in the same negation.
+ADVERBS = r"(?:(?!only\b)\w+ly\s+){0,2}"
 NEGATED = re.compile(
     r"(?:\b(?:never|not|no|cannot|nor)|n't)\s+(?:be\s+)?" + ADVERBS + r"(?:\w+\s+(?:to|into|as)\s+(?:an?\s+)?)?"
     r"(?:\w+,?\s+(?:or|nor|and)\s+)*" + ADVERBS + "$",
@@ -372,6 +373,7 @@ NEGATED = re.compile(
 CLAUSE_END = re.compile(r"[.;:!?]\s|,\s(?!(?:or|nor|and)\b)|\s(?:but|so)\s", re.I)
 MEDIUM = re.compile(r"\bmedium\b|\bmoderate\b|\bP2\b", re.I)
 DEFER_WORD = re.compile(r"\bdefer\w*|\bpostpone\w*|\bwaits?\s+for\s+a\s+later\b|\bfollow-up\s+task\b", re.I)
+NEGATED_TAIL = re.compile(r"\s*(?:(?:to|for|until|in|into|as)\s+)?(?:an?\s+)?(?:\w+\s+)?")
 NOT_BLOCK = re.compile(r"\b(?:does\s+not|doesn't)\s+block\b", re.I)
 
 
@@ -389,9 +391,12 @@ def defers_medium(block: str) -> bool:
     for clause in CLAUSE_END.split(flat):
         if MEDIUM.search(clause) and NOT_BLOCK.search(clause):
             return True
+        negated_end = None
         for word in DEFER_WORD.finditer(clause):
-            if not NEGATED.search(clause[: word.start()]):
+            tail = negated_end is not None and NEGATED_TAIL.fullmatch(clause[negated_end : word.start()])
+            if not (tail or NEGATED.search(clause[: word.start()])):
                 return True
+            negated_end = word.end()
     return False
 
 
@@ -403,6 +408,7 @@ MEDIUM_PASS = [
     "A medium finding is never deferred.",
     "A medium finding cannot be postponed to a later task.",
     "A medium finding never goes to a follow-up task.",
+    "A medium finding must never be deferred to a later follow-up task.",
     "A P3 finding does not block the merge. A medium finding blocks it.",
 ]
 MEDIUM_FAIL = [
@@ -414,6 +420,8 @@ MEDIUM_FAIL = [
     "A moderate finding may be deferred.",
     "A medium finding is never merged, but the owner may defer it.",
     "A medium finding with no decision can be deferred.",
+    "A medium finding is not only deferred but also ignored.",
+    "A medium finding is never deferred and may be postponed.",
     "A P2 finding is not merged, or may be deferred.",
 ]
 

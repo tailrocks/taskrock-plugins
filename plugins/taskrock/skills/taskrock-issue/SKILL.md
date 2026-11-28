@@ -190,9 +190,9 @@ Run every command under `Done when` again when you pushed code after step 8. The
 taskrock pr status <pull request>
 ```
 
-Each finding is a line `[blocker] <code> (<owner>): <message>`. The finding `draft` is printed while the pull request is a draft. A status with no `draft` finding means the pull request is ready.
+Each finding is a line `[blocker] <code> (<owner>): <message>`. The finding `draft` is printed while the pull request is a draft. A status of an open pull request with no `draft` finding means the pull request is ready.
 
-When the pull request is ready and a `builder` finding other than `verdict_failed` is left, take it out of review before the first fix, because each push to a ready pull request starts another Codex review:
+When the pull request is ready and a `builder` finding that pushes (`conflict` or `check_failed`) is left, take it out of review before the first fix, because each push to a ready pull request starts another Codex review. The fix of `closes_missing` is a body edit and pushes nothing, so it needs no undo:
 
 ```sh
 gh pr ready --undo <pull request>
@@ -210,9 +210,9 @@ Run `taskrock pr status <pull request>` again after each fix. When you pushed co
 gh pr ready <pull request>
 ```
 
-Run it once for each round. It starts the Codex code and security review. Each push after it starts another Codex review.
+Run it once for each round. A rerun after an undo starts a new round. It starts the Codex code and security review. Each push after it starts another Codex review.
 
-Run `taskrock pr status <pull request>` once more. When no `builder` finding is left, the last line of your report is `DONE <pull request link>`. When a `builder` finding is left, follow "When a review fails" if it is `verdict_failed`. If it is not, the pull request is ready: run `gh pr ready --undo <pull request>` first, fix it as above, push, and run `gh pr ready <pull request>` once.
+Run `taskrock pr status <pull request>` once more. When no `builder` finding is left, the last line of your report is `DONE <pull request link>`. When a `builder` finding is left, follow "When a review fails" if it is `verdict_failed`. If it is `conflict` or `check_failed`, the pull request is ready: run `gh pr ready --undo <pull request>` first, fix it as above, push, and run `gh pr ready <pull request>` once, which starts a new round. If it is `closes_missing`, fix it as above with no undo and no push, and run `taskrock pr status <pull request>` again.
 
 ### When a review fails
 
@@ -274,7 +274,7 @@ The manager hands you the task again after the base merged and it retargeted you
    gh pr ready <pull request>
    ```
 
-   Then run `taskrock pr status <pull request>` once more and end the report as step 9 says. The pull request is ready now, so when a `builder` finding other than `verdict_failed` is left, take it out of review first with `gh pr ready --undo <pull request>`, fix it as step 9 says, run step 5 again after the last push, and run `gh pr ready <pull request>` once.
+   Then run `taskrock pr status <pull request>` once more and end the report as step 9 says. The pull request is ready now, so when a `builder` finding other than `verdict_failed` is left, handle it as step 9 says: take it out of review first with `gh pr ready --undo <pull request>` only for a fix that pushes, run step 5 again after the last push, and run `gh pr ready <pull request>` once for a pull request that you took out of review.
 
 ### When you stop before the pull request
 

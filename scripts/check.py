@@ -359,28 +359,72 @@ def merge_rule() -> None:
 
 
 # A negation counts only when it directly precedes the defer word: "never deferred", "not be deferred",
-# "never merged or deferred". Words between the negation and the defer word break it.
-NEGATED = re.compile(r"(?:\b(?:never|not|no|cannot|nor)|n't)\s+(?:be\s+)?(?:\w+\s+(?:or|nor|and)\s+)*$", re.I)
-CLAUSE_END = re.compile(r"[.;:!?,]\s|\s(?:but|so)\s", re.I)
-MEDIUM = re.compile(r"\bmedium\b|\bP2\b", re.I)
-DEFER_WORD = re.compile(r"\bdefer\w*", re.I)
+# "never merged or deferred", "never merged, or deferred", "never really deferred", "never goes to a follow-up
+# task". Up to two adverbs, an optional comma before `or|nor|and`, and one verb with `to|into|as` may sit in
+# between. Any other word breaks it.
+ADVERBS = r"(?:\w+ly\s+){0,2}"
+NEGATED = re.compile(
+    r"(?:\b(?:never|not|no|cannot|nor)|n't)\s+(?:be\s+)?" + ADVERBS + r"(?:\w+\s+(?:to|into|as)\s+(?:an?\s+)?)?"
+    r"(?:\w+,?\s+(?:or|nor|and)\s+)*" + ADVERBS + "$",
+    re.I,
+)
+# A comma before `or|nor|and` stays inside the clause: "never merged, or deferred".
+CLAUSE_END = re.compile(r"[.;:!?]\s|,\s(?!(?:or|nor|and)\b)|\s(?:but|so)\s", re.I)
+MEDIUM = re.compile(r"\bmedium\b|\bmoderate\b|\bP2\b", re.I)
+DEFER_WORD = re.compile(r"\bdefer\w*|\bpostpone\w*|\bwaits?\s+for\s+a\s+later\b|\bfollow-up\s+task\b", re.I)
+NOT_BLOCK = re.compile(r"\b(?:does\s+not|doesn't)\s+block\b", re.I)
 
 
 def defers_medium(block: str) -> bool:
     """A block that names the medium (P2) word and has a defer word that no negation directly precedes.
 
-    A clause ends at a period, a comma, a semicolon, a colon, `!`, `?`, or the word `but` or `so`, so a
-    deferral after any of them is not covered by an earlier "never". Inside a clause, "never merged or
-    deferred" passes, and "with no decision can be deferred" fails.
+    A clause ends at a period, a comma that is not followed by `or`, `nor` or `and`, a semicolon, a colon, `!`,
+    `?`, or the word `but` or `so`, so a deferral after any of them is not covered by an earlier "never". Inside a
+    clause, "never merged or deferred" passes, and "with no decision can be deferred" fails. A clause that names
+    the medium word and says "does not block" lets the finding through, so it fails too.
     """
     flat = MARKUP.sub("", block)
     if not MEDIUM.search(flat):
         return False
     for clause in CLAUSE_END.split(flat):
+        if MEDIUM.search(clause) and NOT_BLOCK.search(clause):
+            return True
         for word in DEFER_WORD.finditer(clause):
             if not NEGATED.search(clause[: word.start()]):
                 return True
     return False
+
+
+# Sentences that the rule must pass and sentences that it must flag.
+MEDIUM_PASS = [
+    "A medium finding is never merged, or deferred.",
+    "A medium finding is never really deferred.",
+    "A medium finding is never merged or deferred.",
+    "A medium finding is never deferred.",
+    "A medium finding cannot be postponed to a later task.",
+    "A medium finding never goes to a follow-up task.",
+    "A P3 finding does not block the merge. A medium finding blocks it.",
+]
+MEDIUM_FAIL = [
+    "A medium finding does not block the merge.",
+    "A medium finding doesn't block the merge.",
+    "A medium finding goes to a follow-up task.",
+    "A medium finding can be postponed to a later task.",
+    "A medium finding can wait for a later round.",
+    "A moderate finding may be deferred.",
+    "A medium finding is never merged, but the owner may defer it.",
+    "A medium finding with no decision can be deferred.",
+    "A P2 finding is not merged, or may be deferred.",
+]
+
+
+def medium_cases() -> None:
+    for sentence in MEDIUM_PASS:
+        if defers_medium(sentence):
+            problem(Path(__file__), f"medium_deferral flags a prohibition: `{sentence}`")
+    for sentence in MEDIUM_FAIL:
+        if not defers_medium(sentence):
+            problem(Path(__file__), f"medium_deferral passes a deferral: `{sentence}`")
 
 
 def medium_deferral() -> None:
@@ -498,6 +542,7 @@ def main() -> int:
     stacked_claims()
     stack_rule()
     merge_rule()
+    medium_cases()
     medium_deferral()
     title_rule()
     version_gate(version)

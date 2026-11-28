@@ -360,12 +360,15 @@ def merge_rule() -> None:
 
 # A negation counts only when it directly precedes the defer word: "never deferred", "not be deferred",
 # "never merged or deferred", "never merged, or deferred", "never really deferred", "never goes to a follow-up
-# task". Up to two adverbs, an optional comma before `or|nor|and`, and a verb of moving (`goes`, `sent`, `filed`)
-# with `to|into|as` may sit in between. Any other word breaks it. Only the adverbs that keep a prohibition
+# task". Up to two adverbs, an optional comma before `or|nor|and`, and a verb of moving (`goes`, `sent`,
+# `filed`) with `to|into|as`, or of creating (`create`, `open`, `file`) may sit in between. Any other word breaks it. Only the adverbs that keep a prohibition
 # unconditional are listed: "not usually deferred" and "not merely deferred" allow the deferral. A second defer
 # word right after a negated one ("never deferred to a later follow-up task") is in the same negation.
 ADVERBS = r"(?:(?:really|actually|truly|ever)\s+){0,2}"
-MOVING = r"(?:(?:go(?:es|ing)?|sent|moved|filed|pushed)\s+(?:to|into|as)\s+(?:an?\s+)?)?"
+MOVING = (
+    r"(?:(?:(?:go(?:es|ing)?|sent|moved|filed|pushed)\s+(?:to|into|as)|(?:create|open|file|make|add|write))"
+    r"\s+(?:an?\s+)?)?"
+)
 NEGATED = re.compile(
     r"(?:\b(?:never|not|no|cannot|nor)|n't)\s+(?:be\s+)?" + ADVERBS + MOVING
     + r"(?:\w+,?\s+(?:or|nor|and)\s+)*" + ADVERBS + "$",
@@ -377,7 +380,11 @@ MEDIUM = re.compile(r"\bmedium\b|\bmoderate\b|\bP2\b", re.I)
 DEFER_WORD = re.compile(r"\bdefer\w*|\bpostpone\w*|\bwaits?\s+for\s+a\s+later\b|\bfollow-up\s+task\b", re.I)
 NEGATED_TAIL = re.compile(r"\s*(?:(?:to|for|until|in|into|as)\s+)?(?:an?\s+)?(?:\w+\s+)?")
 NOT_BLOCK = re.compile(r"\b(?:does\s+not|doesn't)\s+block\b", re.I)
-SEVERITY = re.compile(r"\bmedium\b|\bmoderate\b|\bP[0-3]\b|\bhigh\b|\blow\b|\bcritical\b", re.I)
+# A severity word names a subject only when a noun for the finding follows it: "a P3 finding", "a P3 one", not
+# "low impact".
+SEVERITY = re.compile(
+    r"\b(?:medium|moderate|P[0-3]|high|low|critical)\b(?=\)?\s+(?:findings?|ones?|issues?|bugs?)\b)", re.I
+)
 JOINED_MEDIUM = re.compile(r"\b(?:medium|moderate|P2)\s+(?:or|nor|and)\s+$", re.I)
 
 
@@ -429,6 +436,7 @@ MEDIUM_PASS = [
     "A medium finding cannot be postponed to a later task.",
     "A medium finding never goes to a follow-up task.",
     "A medium finding is never filed as a follow-up task.",
+    "Do not create a follow-up task for a medium finding.",
     "A medium finding is never deferred; only a P3 finding may go to a follow-up task.",
     "A medium finding must never be deferred to a later follow-up task.",
     "A P3 finding does not block the merge. A medium finding blocks it.",
@@ -447,6 +455,8 @@ MEDIUM_FAIL = [
     "Do not hesitate to defer a medium finding.",
     "Do not forget to defer a medium finding.",
     "A medium finding is not usually deferred.",
+    "A medium finding with low impact may be deferred.",
+    "Do not hesitate to create a follow-up task for a medium finding.",
     "A medium or P3 finding may be deferred.",
     "A medium finding is not merely deferred but also ignored.",
     "A medium finding is not simply deferred but also ignored.",

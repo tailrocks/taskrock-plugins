@@ -360,13 +360,14 @@ def merge_rule() -> None:
 
 # A negation counts only when it directly precedes the defer word: "never deferred", "not be deferred",
 # "never merged or deferred", "never merged, or deferred", "never really deferred", "never goes to a follow-up
-# task". Up to two adverbs, an optional comma before `or|nor|and`, and one verb with `to|into|as` may sit in
-# between. Any other word breaks it. "not only deferred" and "not merely deferred" are no negation: a limiting adverb is no adverb here. A second defer
-# word right after a negated one ("never deferred to a later follow-up task") is in the same negation.
+# task". Up to two adverbs, an optional comma before `or|nor|and`, and a verb of moving (`goes`, `sent`, `filed`)
+# with `to|into|as` may sit in between. Any other word breaks it. A limiting adverb is no adverb here, because
+# "not only deferred" and "not merely deferred" affirm the deferral. A second defer word right after a negated
+# one ("never deferred to a later follow-up task") is in the same negation.
 ADVERBS = r"(?:(?!(?:only|merely|simply|solely|purely)\b)\w+ly\s+){0,2}"
+MOVING = r"(?:(?:go(?:es|ing)?|sent|moved|filed|pushed)\s+(?:to|into|as)\s+(?:an?\s+)?)?"
 NEGATED = re.compile(
-    r"(?:\b(?:never|not|no|cannot|nor)|n't)\s+(?:be\s+)?" + ADVERBS + r"(?:\w+\s+(?:to|into|as)\s+(?:an?\s+)?)?"
-    r"(?:\w+,?\s+(?:or|nor|and)\s+)*" + ADVERBS + "$",
+    r"(?:\b(?:never|not|no|cannot|nor)|n't)\s+(?:be\s+)?" + ADVERBS + MOVING + r"(?:\w+,?\s+(?:or|nor|and)\s+)*" + ADVERBS + "$",
     re.I,
 )
 # A comma before `or|nor|and` stays inside the clause: "never merged, or deferred".
@@ -412,6 +413,7 @@ MEDIUM_PASS = [
     "A medium finding is never deferred.",
     "A medium finding cannot be postponed to a later task.",
     "A medium finding never goes to a follow-up task.",
+    "A medium finding is never filed as a follow-up task.",
     "A medium finding must never be deferred to a later follow-up task.",
     "A P3 finding does not block the merge. A medium finding blocks it.",
     "A P3 finding does not block the merge, and a medium finding must be fixed.",
@@ -426,6 +428,8 @@ MEDIUM_FAIL = [
     "A medium finding is never merged, but the owner may defer it.",
     "A medium finding with no decision can be deferred.",
     "A medium finding is not only deferred but also ignored.",
+    "Do not hesitate to defer a medium finding.",
+    "Do not forget to defer a medium finding.",
     "A medium finding is not merely deferred but also ignored.",
     "A medium finding is not simply deferred but also ignored.",
     "A medium finding is never deferred and may be postponed.",

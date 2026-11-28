@@ -358,40 +358,67 @@ def merge_rule() -> None:
         problem(path, f"does not state the queue poll: {QUEUE_POLL}. A queued pull request needs it to reach MERGED")
 
 
-# A negation counts only when it directly precedes the defer word: "never deferred", "not be deferred",
-# "never merged or deferred". Words between the negation and the defer word break it.
-NEGATED = re.compile(r"(?:\b(?:never|not|no|cannot|nor)|n't)\s+(?:be\s+)?(?:\w+\s+(?:or|nor|and)\s+)*$", re.I)
-CLAUSE_END = re.compile(r"[.;:!?,]\s|\s(?:but|so)\s", re.I)
-MEDIUM = re.compile(r"\bmedium\b|\bP2\b", re.I)
-DEFER_WORD = re.compile(r"\bdefer\w*", re.I)
+# A regex cannot tell a sentence that forbids a deferral from one that allows it, so one sentence says it and
+# no other sentence of a skill may pair a blocking severity with a deferral word.
+CANONICAL = "A reproduced P0, P1 or P2 finding blocks and is never deferred."
+SEVERITY = re.compile(r"\b(?:medium|moderate|P[012])\b", re.I)
+DEFERRAL = re.compile(
+    r"\bdefer\w*|\bpostpone\w*|\bfollow-up\b|\blater\s+(?:task|round)\b|\bleft\s+for\b"
+    r"|\b(?:does\s+not|doesn't)\s+block\b|\bnot\s+blocking\b",
+    re.I,
+)
 
 
-def defers_medium(block: str) -> bool:
-    """A block that names the medium (P2) word and has a defer word that no negation directly precedes.
+def defers_medium(sentence: str) -> bool:
+    """A sentence other than CANONICAL that has a severity word and a deferral word."""
+    flat = MARKUP.sub("", sentence).strip()
+    return flat != CANONICAL and bool(SEVERITY.search(flat) and DEFERRAL.search(flat))
 
-    A clause ends at a period, a comma, a semicolon, a colon, `!`, `?`, or the word `but` or `so`, so a
-    deferral after any of them is not covered by an earlier "never". Inside a clause, "never merged or
-    deferred" passes, and "with no decision can be deferred" fails.
-    """
-    flat = MARKUP.sub("", block)
-    if not MEDIUM.search(flat):
-        return False
-    for clause in CLAUSE_END.split(flat):
-        for word in DEFER_WORD.finditer(clause):
-            if not NEGATED.search(clause[: word.start()]):
-                return True
-    return False
+
+# Sentences that the rule must pass and sentences that it must flag.
+MEDIUM_PASS = [
+    CANONICAL,
+    "Only a P3 finding may be listed under Non-blocking.",
+]
+MEDIUM_FAIL = [
+    "No medium finding may be deferred.",
+    "A medium finding goes to a later round.",
+    "A medium finding is not blocking.",
+    "A medium finding is never deferred.",
+    "A medium finding is never merged, or deferred.",
+    "A medium finding is never really deferred.",
+    "A medium finding does not block the merge.",
+    "A medium finding doesn't block the merge.",
+    "A medium finding goes to a follow-up task.",
+    "A medium finding can be postponed to a later task.",
+    "A medium finding can wait for a later round.",
+    "A medium finding is left for the owner.",
+    "A moderate finding may be deferred.",
+    "A P2 finding is never a follow-up.",
+]
+
+
+def medium_cases() -> None:
+    for sentence in MEDIUM_PASS:
+        if defers_medium(sentence):
+            problem(Path(__file__), f"medium_deferral flags a sentence it must pass: `{sentence}`")
+    for sentence in MEDIUM_FAIL:
+        if not defers_medium(sentence):
+            problem(Path(__file__), f"medium_deferral passes a sentence it must flag: `{sentence}`")
 
 
 def medium_deferral() -> None:
-    """No skill lets a medium (P2) finding be deferred. Only a P3 finding may be."""
+    """taskrock-goal states CANONICAL. No other sentence of a skill pairs a severity word with a deferral word."""
+    path = SKILLS / "taskrock-goal" / "SKILL.md"
+    if CANONICAL not in path.read_text():
+        problem(path, f"does not state the deferral rule: {CANONICAL}")
     for path in sorted(SKILLS.glob("*/SKILL.md")):
-        for block in sentences(path.read_text(), split=False):
-            if defers_medium(block):
+        for sentence in sentences(path.read_text()):
+            if defers_medium(sentence):
                 problem(
                     path,
-                    f"defers a medium finding: `{MARKUP.sub('', block).strip()[:100]}`. A reproduced P0, P1 or P2 "
-                    "finding blocks and is never deferred: only a P3 finding may be deferred",
+                    f"pairs a severity word with a deferral word: `{MARKUP.sub('', sentence).strip()[:100]}`. "
+                    f"Use the sentence `{CANONICAL}` instead",
                 )
 
 
@@ -475,7 +502,7 @@ def branches() -> None:
 def tailrocks() -> None:
     for path in ROOT.rglob("*"):
         relative = path.relative_to(ROOT)
-        if not path.is_file() or relative.parts[0] in {".git", "docs"}:
+        if not path.is_file() or relative.parts[0] in {".git", "docs"} or "__pycache__" in relative.parts:
             continue
         if str(relative) in TAILROCKS_ALLOWED or relative == Path("scripts/check.py"):
             continue
@@ -498,6 +525,7 @@ def main() -> int:
     stacked_claims()
     stack_rule()
     merge_rule()
+    medium_cases()
     medium_deferral()
     title_rule()
     version_gate(version)

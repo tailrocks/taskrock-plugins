@@ -168,7 +168,7 @@ Read the state of the pull request:
 taskrock pr status <pull request> --json
 ```
 
-The exit code is 0 for `READY` and `MERGED`, 10 when the pull request waits for something that changes on its own, and 20 when someone must act. The JSON has `state`, `head`, `findings` and `threads`. Each finding has `code`, `kind` (`blocker` or `wait`), `owner`, `detail`, `next` and `items`. Each unresolved review thread has `id`, `class` (`blocking`, `deferrable` or `human`), `severity` (`P0` to `P3`, or `null` when the comment has no badge), `author` and `url`.
+The exit code is 0 for `READY` and `MERGED`, 10 when the pull request waits for something that changes on its own, and 20 when someone must act. The JSON has `state`, `head`, `findings` and `threads`. Each finding has `code`, `kind` (`blocker` or `wait`), `owner`, `detail`, `next` and `items`. Each unresolved review thread has `id`, `class`, `severity`, `author` and `url`. The `class` is `blocking`, `deferrable` or `human`. The `severity` is `P0` to `P3`, or `null` when the comment has no badge.
 
 Act on each finding by its `code`:
 
@@ -199,7 +199,7 @@ Every finding carries one severity, whether it comes from Codex or from a review
 | P2 | medium |
 | P3 | low |
 
-A reproduced P0, P1 or P2 finding is always in the FAIL. A medium finding is never deferred and never merged. Only a P3 finding may be listed under `Non-blocking` in a PASS.
+A reproduced P0, P1 or P2 finding blocks and is never deferred. It is always in the FAIL, and the pull request is never merged with it. Only a P3 finding may be listed under `Non-blocking` in a PASS.
 
 #### Reviewers
 
@@ -282,7 +282,7 @@ Send each finding that counts one of two ways:
 - Fix: the builder fixes it. See "When the review fails".
 - Decision: the finding needs a choice that only the owner can make. File a task for the owner with "File an issue" below, and make it block this task.
 
-A P0, P1 or P2 finding is never a follow-up: the task waits until it is fixed or decided. After a PASS, file each P3 finding of `Non-blocking` that is real but outside this task as a new Task or Bug with "File an issue" below. Its `parent` and its milestone follow "Where a filed issue goes" below, with the reviewed task as the source. It does not block this task. You build it in this run: step 8 triages a Bug, and a Task is ready as it is filed.
+The task waits until each P0, P1 or P2 finding is fixed or decided. After a PASS, file each P3 finding of `Non-blocking` that is real but outside this task as a new Task or Bug with "File an issue" below. Its `parent` and its milestone follow "Where a filed issue goes" below, with the reviewed task as the source. It does not block this task. You build it in this run: step 8 triages a Bug, and a Task is ready as it is filed.
 
 You file nothing without a parent and a milestone. A finding is never parked in Triage outside the link.
 

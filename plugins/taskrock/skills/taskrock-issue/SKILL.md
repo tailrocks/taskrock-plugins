@@ -204,7 +204,7 @@ Fix every finding whose owner is `builder`, except `draft`:
 - `conflict`: merge the base branch, as step 7 does, and push.
 - `check_failed`: fix the code, and push.
 
-Run `taskrock pr status <pull request>` again after each fix. When you pushed code in this step, run every command under `Done when` again after the last push, write the new output into `Proof` of the pull request body, and set it with `gh pr edit <pull request> --body-file <file>`. Go on when no `builder` finding is left except `draft`. Then run one command:
+Run `taskrock pr status <pull request>` again after each fix. When you pushed code in this step, run every command under `Done when` again after the last push, write the new output into `Proof` of the pull request body, and set it with `gh pr edit <pull request> --body-file <file>`. Go on when no `builder` finding is left except `draft`. Then, when the pull request is a draft or you took it out of review, run one command:
 
 ```sh
 gh pr ready <pull request>

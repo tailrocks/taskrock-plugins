@@ -361,9 +361,9 @@ def merge_rule() -> None:
 # A negation counts only when it directly precedes the defer word: "never deferred", "not be deferred",
 # "never merged or deferred", "never merged, or deferred", "never really deferred", "never goes to a follow-up
 # task". Up to two adverbs, an optional comma before `or|nor|and`, and one verb with `to|into|as` may sit in
-# between. Any other word breaks it. "not only deferred" is no negation: `only` is no adverb here. A second defer
+# between. Any other word breaks it. "not only deferred" and "not merely deferred" are no negation: a limiting adverb is no adverb here. A second defer
 # word right after a negated one ("never deferred to a later follow-up task") is in the same negation.
-ADVERBS = r"(?:(?!only\b)\w+ly\s+){0,2}"
+ADVERBS = r"(?:(?!(?:only|merely|simply|solely|purely)\b)\w+ly\s+){0,2}"
 NEGATED = re.compile(
     r"(?:\b(?:never|not|no|cannot|nor)|n't)\s+(?:be\s+)?" + ADVERBS + r"(?:\w+\s+(?:to|into|as)\s+(?:an?\s+)?)?"
     r"(?:\w+,?\s+(?:or|nor|and)\s+)*" + ADVERBS + "$",
@@ -375,6 +375,7 @@ MEDIUM = re.compile(r"\bmedium\b|\bmoderate\b|\bP2\b", re.I)
 DEFER_WORD = re.compile(r"\bdefer\w*|\bpostpone\w*|\bwaits?\s+for\s+a\s+later\b|\bfollow-up\s+task\b", re.I)
 NEGATED_TAIL = re.compile(r"\s*(?:(?:to|for|until|in|into|as)\s+)?(?:an?\s+)?(?:\w+\s+)?")
 NOT_BLOCK = re.compile(r"\b(?:does\s+not|doesn't)\s+block\b", re.I)
+SEVERITY = re.compile(r"\bmedium\b|\bmoderate\b|\bP[0-3]\b|\bhigh\b|\blow\b|\bcritical\b", re.I)
 
 
 def defers_medium(block: str) -> bool:
@@ -382,15 +383,18 @@ def defers_medium(block: str) -> bool:
 
     A clause ends at a period, a comma that is not followed by `or`, `nor` or `and`, a semicolon, a colon, `!`,
     `?`, or the word `but` or `so`, so a deferral after any of them is not covered by an earlier "never". Inside a
-    clause, "never merged or deferred" passes, and "with no decision can be deferred" fails. A clause that names
-    the medium word and says "does not block" lets the finding through, so it fails too.
+    clause, "never merged or deferred" passes, and "with no decision can be deferred" fails. "does not block" fails
+    when the severity word nearest before it is the medium word: "A P3 finding does not block, and a medium finding
+    is fixed" passes.
     """
     flat = MARKUP.sub("", block)
     if not MEDIUM.search(flat):
         return False
     for clause in CLAUSE_END.split(flat):
-        if MEDIUM.search(clause) and NOT_BLOCK.search(clause):
-            return True
+        for blocking in NOT_BLOCK.finditer(clause):
+            severities = SEVERITY.findall(clause[: blocking.start()])
+            if severities and MEDIUM.fullmatch(severities[-1]):
+                return True
         negated_end = None
         for word in DEFER_WORD.finditer(clause):
             tail = negated_end is not None and NEGATED_TAIL.fullmatch(clause[negated_end : word.start()])
@@ -410,6 +414,7 @@ MEDIUM_PASS = [
     "A medium finding never goes to a follow-up task.",
     "A medium finding must never be deferred to a later follow-up task.",
     "A P3 finding does not block the merge. A medium finding blocks it.",
+    "A P3 finding does not block the merge, and a medium finding must be fixed.",
 ]
 MEDIUM_FAIL = [
     "A medium finding does not block the merge.",
@@ -421,6 +426,8 @@ MEDIUM_FAIL = [
     "A medium finding is never merged, but the owner may defer it.",
     "A medium finding with no decision can be deferred.",
     "A medium finding is not only deferred but also ignored.",
+    "A medium finding is not merely deferred but also ignored.",
+    "A medium finding is not simply deferred but also ignored.",
     "A medium finding is never deferred and may be postponed.",
     "A P2 finding is not merged, or may be deferred.",
 ]

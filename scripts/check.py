@@ -358,27 +358,57 @@ def merge_rule() -> None:
         problem(path, f"does not state the queue event wait: {QUEUE_POLL}. A queued pull request needs it to reach MERGED")
 
 
-def event_listen(text: str) -> bool:
-    return "gh event listen" in text
+def event_listen_gaps(text: str) -> list[str]:
+    """The elements of the event wait that the text lacks, each as a `does not ...` phrase."""
+    units = sentences(text)
+    gaps = []
+    if not any("gh event listen" in unit and "--timeout" in unit for unit in units):
+        gaps.append("does not name `gh event listen` with `--timeout`")
+    if not any(re.search(r"after (?:each|an) event", unit, re.I) and "taskrock pr status" in unit for unit in units):
+        gaps.append("does not say to read `taskrock pr status` again after an event")
+    if not any("listen" in unit and all(word in unit for word in ("missing", "error", "5 minutes")) for unit in units):
+        gaps.append("does not keep the 5-minute polling fallback for a missing or failing listener")
+    return gaps
 
 
-EVENT_LISTEN_PASS = ["Wait with `gh event listen` for a pull request event."]
-EVENT_LISTEN_FAIL = ["Wait for pull request events without naming a listener."]
+EVENT_LISTEN_PASS = [
+    "Attach `gh event listen --resource <pull request URL> --event <types> --timeout 5m`. "
+    "After each event, read `taskrock pr status <pull request>` again. "
+    "If `gh event listen` is missing or exits with an error, fall back to one status read every 5 minutes."
+]
+EVENT_LISTEN_FAIL = [
+    (
+        "does not name `gh event listen` with `--timeout`",
+        "Attach `gh event listen` to the pull request. After each event, read `taskrock pr status <pull request>` again. "
+        "If `gh event listen` is missing or exits with an error, fall back to one status read every 5 minutes.",
+    ),
+    (
+        "does not say to read `taskrock pr status` again after an event",
+        "Attach `gh event listen --timeout 5m`. Read `taskrock pr status <pull request>` before you go on. "
+        "If `gh event listen` is missing or exits with an error, fall back to one status read every 5 minutes.",
+    ),
+    (
+        "does not keep the 5-minute polling fallback for a missing or failing listener",
+        "Attach `gh event listen --timeout 5m`. After each event, read `taskrock pr status <pull request>` again. "
+        "If `gh event listen` exits with an error, wait for the next event.",
+    ),
+]
 
 
 def event_listen_cases() -> None:
     for text in EVENT_LISTEN_PASS:
-        if not event_listen(text):
-            problem(Path(__file__), f"event_listen flags text it must pass: `{text}`")
-    for text in EVENT_LISTEN_FAIL:
-        if event_listen(text):
-            problem(Path(__file__), f"event_listen passes text it must flag: `{text}`")
+        gaps = event_listen_gaps(text)
+        if gaps:
+            problem(Path(__file__), f"event_listen flags text it must pass: `{text}` ({gaps[0]})")
+    for gap, text in EVENT_LISTEN_FAIL:
+        if event_listen_gaps(text) != [gap]:
+            problem(Path(__file__), f"event_listen does not flag exactly `{gap}` in: `{text}`")
 
 
 def event_listen_rule() -> None:
     path = SKILLS / "taskrock-goal" / "SKILL.md"
-    if not event_listen(path.read_text()):
-        problem(path, "does not name `gh event listen` for pull request events")
+    for gap in event_listen_gaps(path.read_text()):
+        problem(path, gap)
 
 
 # A regex cannot tell a sentence that forbids a deferral from one that allows it, so one sentence says it and

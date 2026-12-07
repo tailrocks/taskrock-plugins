@@ -174,10 +174,10 @@ Act on each finding by its `code`:
 
 | Code | Owner | What you do |
 |---|---|---|
-| `checks_pending` | ci | Wait 5 minutes, then read the status again. |
-| `mergeability_pending` | github | Wait 5 minutes, then read the status again. |
-| `bot_review_pending` | codex | Wait 5 minutes, then read the status again. You post no comment to start Codex: it reviews when the builder marks the pull request ready. |
-| `queued` | taskrock | The pull request is in the merge queue. Poll it with "On exit 10 with `queued`" in step 6. |
+| `checks_pending` | ci | Wait for pull request events as described below, then read the status again. |
+| `mergeability_pending` | github | Wait for pull request events as described below, then read the status again. |
+| `bot_review_pending` | codex | Wait for pull request events as described below, then read the status again. You post no comment to start Codex: it reviews when the builder marks the pull request ready. |
+| `queued` | taskrock | The pull request is in the merge queue. Wait on events as described in step 6. |
 | `draft`, `closes_missing`, `conflict`, `check_failed`, `verdict_failed` | builder | Give the finding to a builder with "When the review fails". |
 | `verdict_missing`, `threads_blocking` | reviewer | Review the head, as below. |
 | `threads_deferrable` | taskrock | Run `taskrock pr threads <pull request> --defer`. |
@@ -187,6 +187,16 @@ Act on each finding by its `code`:
 | `pr_not_open` | human | Follow "When a pull request is closed without a merge". |
 
 Start the reviewers on a head only when `findings` lists `verdict_missing` or `threads_blocking`, no finding has the owner `builder` or `human`, and no finding has the kind `wait`. A finding with the owner `human` (`rounds_exhausted`, `threads_human`) goes to the user with "Hand a task to the user", and no reviewer runs on that head. Review each head once, in one round.
+
+#### Wait for pull request events
+
+Read `taskrock pr status <pull request>` once. When it exits 10, attach `gh event listen` to the pull request URL with these five event types and `--timeout 5m`:
+
+```sh
+gh event listen --resource <pull request URL> --event <types> --timeout 5m
+```
+
+Use `com.github.pull_request.review.submitted.v1` for a submitted review and `com.github.pull_request.state.changed.v1` for a state change. The other event types are the head changing, a merge conflict appearing, and a check suite completing. Get their exact names from `gh event listen --help`; do not guess them. Events are not replayed, so after the listener is attached, read `taskrock pr status <pull request>` once to close the gap. If it still exits 10, wait for one event and read the status again. After each event, repeat by attaching the listener and reading the status after it is attached. A listener timeout exits 8: attach it again and continue. If `gh event listen` is missing or exits with an error other than timeout, fall back to one status read every 5 minutes until the status changes.
 
 #### Severity
 
@@ -309,18 +319,18 @@ It puts the pull request in the merge queue when the default branch has one, and
 Read the exit code:
 
 - 0: the pull request is merged (`outcome` is `merged` or `already_merged`). A failed retarget does not change the exit code. Go on to "After the merge".
-- 10: the pull request is queued (`outcome` is `queued`), or it is not ready and waits (`outcome` is `not_ready`). For `not_ready`, read the status with step 5. For `queued`, poll as below.
+- 10: the pull request is queued (`outcome` is `queued`), or it is not ready and waits (`outcome` is `not_ready`). For `not_ready`, read the status with step 5. For `queued`, wait on events as below.
 - 20: GitHub refused the merge (`outcome` is `refused`, and its message is on standard error), or the pull request is not ready and blocked (`not_ready`). For `not_ready`, read the status with step 5. For `refused`, tell the user the message and leave the pull request open.
 - 3: the pull request comes from a fork, and taskrock never merges a fork. Tell the user.
 
-On exit 10 with `queued`, run `taskrock pr status <pull request>` every 5 minutes:
+On exit 10 with `queued`, use the event listener from "Wait for pull request events". After each event, read `taskrock pr status <pull request>`:
 
 - `MERGED`: the pull request is merged, but a queued pull request retargeted none of its children. Run `taskrock pr merge <pull request> --json` once: it prints `already_merged` and retargets them. Go on to "After the merge" with that output.
-- A `queued` finding: it is still queued. Wait and run it again.
+- A `queued` finding: it is still queued. Attach the listener again and read the status after it is attached. If the listener is missing or exits with an error other than timeout, fall back to one status read every 5 minutes.
 - Neither: the queue removed the pull request, so it is not merged. Read why from the checks of the merge group. Run `gh pr checks <pull request>`, then `gh run list --event merge_group --limit 100 --json databaseId,headBranch,conclusion --jq '.[] | select(.conclusion != "success" and (.headBranch | startswith("gh-readonly-queue/<default branch>/pr-<pull request number>-")))' | head -1` and `gh run view <databaseId> --log-failed` for that run. The filter `!= "success"` keeps a run that failed, was cancelled or timed out. When the lookup prints nothing, read the timeline of the pull request: `gh api repos/<owner>/<repo>/issues/<pull request number>/timeline --paginate --jq '.[] | select(.event | test("merge_queue")) | "\(.created_at) \(.event) \(.actor.login)"'` prints each `added_to_merge_queue` and `removed_from_merge_queue` event with its time and its actor. Handle the result as a failed check, under "When the review fails".
-- A `pr_not_open` finding: someone closed the pull request without a merge. Stop polling, follow "When a pull request is closed without a merge", and tell the user.
+- A `pr_not_open` finding: someone closed the pull request without a merge. Stop waiting, follow "When a pull request is closed without a merge", and tell the user.
 
-After 12 polls with no change, stop and tell the user which pull request waits in the queue.
+After 12 status reads with no change, whether triggered by an event or the fallback, stop and tell the user which pull request waits in the queue.
 
 A push after the verdict changes the head commit. Review again.
 
@@ -588,7 +598,7 @@ Stop in one of these states:
 - `ready` is empty or lists only tasks of the run list, nothing is in progress, and the only open tasks wait on the owner: print the `waiting_on_owner` list and stop.
 - `ready` is empty, nothing is in progress, and the only Triage items under the link are the ones that `taskrock-triage` left as Needs information: print each link with its `Still needed` list, say that the reporter must answer, and stop.
 - `ready` is empty or lists only tasks of the run list, and the only tasks in progress have a pull request that waits for a reviewer that could not run: print each pull request and the reason, print each task of the run list, and stop.
-- A pull request waits in the merge queue and 12 polls of its status show no change: print the pull request and say that it waits in the queue, and stop.
+- A pull request waits in the merge queue and 12 status reads show no change: print the pull request and say that it waits in the queue, and stop.
 
 ## Completion checks
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.3
+
+- `taskrock-goal`: wait for pull request events with `gh event listen` for pending checks, mergeability, bot reviews and merge queue updates. Read status after the listener attaches and after each event; use one status read every 5 minutes only when the listener is missing or exits with an error other than timeout. The listener exits 8 on timeout. The review-submitted and state-changed event names are confirmed; get the exact head-change, merge-conflict and check-suite event names from `gh event listen --help`.
+- `scripts/check.py`: require `gh event listen` in `taskrock-goal` and check the rule's pass and fail cases.
+
 ## 0.5.2
 
 - `scripts/check.py`: the rule `medium_deferral` no longer parses English. `CANONICAL`, "A reproduced P0, P1 or P2 finding blocks and is never deferred.", must appear in `taskrock-goal`, and any other sentence of a skill that has a severity word (`medium`, `moderate`, `P0`, `P1`, `P2`) and a deferral word (a form of `defer` or `postpone`, `follow-up`, `later task`, `later round`, `left for`, `does not block`, `doesn't block`, `not blocking`) fails with a message to use the canonical sentence. `medium_cases()` runs the sentences of the reviews of #47 and #49 on every run: the canonical sentence passes, and every other prohibition or permission fails. The rule `tailrocks()` skips `__pycache__`, so importing `check` cannot break a later run. `taskrock-goal` states the canonical sentence, and two other sentences of it drop the deferral word or the severity word.

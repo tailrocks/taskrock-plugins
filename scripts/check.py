@@ -330,7 +330,7 @@ GOAL_MUST_NAME = [
 ]
 VERDICT_LINE = "Reviewer: <review agent> on <review model> (<effort>)"
 VERDICT_POST = "gh pr review <pull request> --comment --body-file <file>"
-QUEUE_POLL = "On exit 10 with `queued`, run `taskrock pr status <pull request>` every 5 minutes"
+QUEUE_POLL = "On exit 10 with `queued`, use the event listener from \"Wait for pull request events\""
 GOAL_MUST_NOT_NAME = {
     "gh pr merge": "merges through `taskrock pr merge`, which retargets, queues and pins the head commit",
     "@codex review": "Codex reviews when the builder marks the pull request ready, so no comment starts it",
@@ -355,7 +355,30 @@ def merge_rule() -> None:
     if any("gh pr comment" in block for block in re.findall(r"```sh\n(.*?)```", text, re.S)):
         problem(path, "runs `gh pr comment`. A verdict is a pull request review, and taskrock ignores an issue comment")
     if QUEUE_POLL not in text:
-        problem(path, f"does not state the queue poll: {QUEUE_POLL}. A queued pull request needs it to reach MERGED")
+        problem(path, f"does not state the queue event wait: {QUEUE_POLL}. A queued pull request needs it to reach MERGED")
+
+
+def event_listen(text: str) -> bool:
+    return "gh event listen" in text
+
+
+EVENT_LISTEN_PASS = ["Wait with `gh event listen` for a pull request event."]
+EVENT_LISTEN_FAIL = ["Wait for pull request events without naming a listener."]
+
+
+def event_listen_cases() -> None:
+    for text in EVENT_LISTEN_PASS:
+        if not event_listen(text):
+            problem(Path(__file__), f"event_listen flags text it must pass: `{text}`")
+    for text in EVENT_LISTEN_FAIL:
+        if event_listen(text):
+            problem(Path(__file__), f"event_listen passes text it must flag: `{text}`")
+
+
+def event_listen_rule() -> None:
+    path = SKILLS / "taskrock-goal" / "SKILL.md"
+    if not event_listen(path.read_text()):
+        problem(path, "does not name `gh event listen` for pull request events")
 
 
 # A regex cannot tell a sentence that forbids a deferral from one that allows it, so one sentence says it and
@@ -525,6 +548,8 @@ def main() -> int:
     stacked_claims()
     stack_rule()
     merge_rule()
+    event_listen_cases()
+    event_listen_rule()
     medium_cases()
     medium_deferral()
     title_rule()

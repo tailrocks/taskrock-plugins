@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.3
+
+- `taskrock-issue`: commits keep their trailers (`Signed-off-by` from `git commit -s` and co-author lines); the pull request body does not repeat `Signed-off-by:` or `Co-authored-by:` lines, because a repository whose squash or merge-queue message is the pull request body appends the commits' trailers after it, so a repeated trailer appears twice (tailrocks/taskrock#308).
+
 ## 0.5.2
 
 - `scripts/check.py`: the rule `medium_deferral` no longer parses English. `CANONICAL`, "A reproduced P0, P1 or P2 finding blocks and is never deferred.", must appear in `taskrock-goal`, and any other sentence of a skill that has a severity word (`medium`, `moderate`, `P0`, `P1`, `P2`) and a deferral word (a form of `defer` or `postpone`, `follow-up`, `later task`, `later round`, `left for`, `does not block`, `doesn't block`, `not blocking`) fails with a message to use the canonical sentence. `medium_cases()` runs the sentences of the reviews of #47 and #49 on every run: the canonical sentence passes, and every other prohibition or permission fails. The rule `tailrocks()` skips `__pycache__`, so importing `check` cannot break a later run. `taskrock-goal` states the canonical sentence, and two other sentences of it drop the deferral word or the severity word.

@@ -172,6 +172,8 @@ Closes #<number>
 
 `Proof` holds each `Done when` command with its output from step 7. `Done when` repeats the checklist with every box ticked.
 
+Keep commit trailers in commits, including `Signed-off-by` from `git commit -s` and `Co-authored-by: Codex <codex@openai.com>`. Do not repeat `Signed-off-by:` or `Co-authored-by:` lines in the pull request body; include only the sections and `Closes #<number>`. Do not rewrite history to fix an already merged duplicate.
+
 ```sh
 gh pr create --draft --base <base branch> --head feat/issue-<number> --title "<type>: <summary>" --body-file <file>
 ```
@@ -364,6 +366,7 @@ Make sure that each item is true:
 - You merged the default branch into the task branch and ran every command under `Done when` again, and saw its result yourself.
 - For a stacked task, you merged `origin/feat/issue-<base>` while its base pull request was open, or the default branch after it merged, and the base of the pull request was `feat/issue-<base>` or the default branch.
 - The pull request body has the sections `Why`, `What`, `Proof`, and `Done when`, and the line `Closes #<number>`.
+- The pull request body contains no `Signed-off-by:` or `Co-authored-by:` lines.
 - You reused the open pull request of `feat/issue-<number>` when there was one, and opened a new pull request as a draft with `gh pr create --draft` when there was none.
 - You ran `gh pr ready <pull request>` once for the round, after `taskrock pr status` showed no `builder` finding except `draft`.
 - In a fix round, you ran `gh pr ready --undo <pull request>` first, and resolved each fixed bot thread with `taskrock pr threads <pull request> --resolve <id> --reason "Fixed in <sha>"`.

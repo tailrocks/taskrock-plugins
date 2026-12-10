@@ -1,7 +1,7 @@
 min_version = { hard = "2026.11.1", soft = "2026.11.12" }
 
 [tools]
-python = "3.15.2"
+python = "3.15.3"
 rust = { version = "1.100.1", profile = "minimal" }
 # velnor-gen writes the CI workflow. Linux takes the release asset. The
 # release has no macOS asset, so macOS builds the same commit from source.
